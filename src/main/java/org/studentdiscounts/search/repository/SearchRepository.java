@@ -1,16 +1,13 @@
 package org.studentdiscounts.search.repository;
 
-import org.studentdiscounts.search.model.SearchOffer;
-import org.studentdiscounts.search.model.SearchPlace;
-import org.studentdiscounts.search.model.SearchPlaceWithOffers;
-import org.studentdiscounts.search.model.SearchSyncState;
+import org.studentdiscounts.search.model.*;
 
 import java.util.List;
 import java.util.UUID;
 
 public interface SearchRepository {
 
-    List<SearchPlaceWithOffers> findPlacesWithOffers(String q, String city, String categoryCode, String discountType, int limit, long offset);
+    List<SearchPlaceWithOffers> findPlacesWithOffers(SearchFilters filters, int limit, long offset);
 
     boolean tryAdvanceRevision(SearchSyncState syncState);
 

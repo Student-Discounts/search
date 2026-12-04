@@ -8,10 +8,7 @@ import org.studentdiscounts.search.dto.request.SearchFiltersRequestDto;
 import org.studentdiscounts.search.dto.response.OfferResponseDto;
 import org.studentdiscounts.search.dto.response.PlaceWithOffersResponseDto;
 import org.studentdiscounts.search.dto.response.ScheduleGroupDto;
-import org.studentdiscounts.search.model.ScheduleGroup;
-import org.studentdiscounts.search.model.SearchOffer;
-import org.studentdiscounts.search.model.SearchPlace;
-import org.studentdiscounts.search.model.SearchPlaceWithOffers;
+import org.studentdiscounts.search.model.*;
 import org.studentdiscounts.search.repository.SearchRepository;
 import org.studentdiscounts.search.service.SearchService;
 
@@ -29,12 +26,16 @@ public class SearchServiceImpl implements SearchService {
         String rawQuery = filtersRequestDto.q();
         String q = StringUtils.hasText(rawQuery) ? rawQuery.strip() : null;
 
-        return searchRepository.findPlacesWithOffers(
-                        q,
-                        filtersRequestDto.city(),
-                        filtersRequestDto.categoryCode(),
-                        filtersRequestDto.discountType(),
-                        limit, offset).stream()
+        SearchFilters.RadiusFilter radius = filtersRequestDto.radiusMeters() == null
+                ? null
+                : new SearchFilters.RadiusFilter(
+                new Location(filtersRequestDto.lat(), filtersRequestDto.lon()),
+                filtersRequestDto.radiusMeters()
+        );
+
+        SearchFilters filters = new SearchFilters(q, filtersRequestDto.city(), filtersRequestDto.categoryCode(), filtersRequestDto.discountType(), radius);
+
+        return searchRepository.findPlacesWithOffers(filters, limit, offset).stream()
                 .map(this::toPlaceResponse)
                 .toList();
     }

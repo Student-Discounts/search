@@ -1,6 +1,9 @@
 package org.studentdiscounts.search.controller;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.PositiveOrZero;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -8,9 +11,6 @@ import org.studentdiscounts.search.dto.request.SearchFiltersRequestDto;
 import org.studentdiscounts.search.dto.response.PlaceWithOffersResponseDto;
 import org.studentdiscounts.search.service.SearchService;
 
-import javax.validation.constraints.Max;
-import javax.validation.constraints.Min;
-import javax.validation.constraints.PositiveOrZero;
 import java.util.List;
 
 @RestController

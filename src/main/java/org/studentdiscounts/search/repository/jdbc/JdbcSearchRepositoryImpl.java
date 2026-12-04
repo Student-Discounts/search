@@ -25,18 +25,30 @@ public class JdbcSearchRepositoryImpl implements SearchRepository {
     private final JsonMapper jsonMapper;
 
     @Override
-    public List<SearchPlaceWithOffers> findPlacesWithOffers(String q, String city, String categoryCode, String discountType, int limit, long offset) {
+    public List<SearchPlaceWithOffers> findPlacesWithOffers(SearchFilters filters, int limit, long offset) {
         List<SearchPlaceWithOffers> places = new ArrayList<>();
         Map<UUID, List<SearchOffer>> offersByPlace = new HashMap<>();
 
-        jdbcClient.sql(SearchSql.FIND_PLACES_WITH_OFFERS)
-                .param("q", q)
-                .param("city", city)
-                .param("categoryCode", categoryCode)
-                .param("discountType", discountType)
+        var radius = filters.radius();
+
+        String sql = radius == null ? SearchSql.FIND_PLACES_WITH_OFFERS : SearchSql.FIND_PLACES_WITH_OFFERS_BY_RADIUS;
+
+        var statement = jdbcClient.sql(sql)
+                .param("q", filters.q())
+                .param("city", filters.city())
+                .param("categoryCode", filters.categoryCode())
+                .param("discountType", filters.discountType())
                 .param("limit", limit)
-                .param("offset", offset)
-                .query(rs -> {
+                .param("offset", offset);
+
+        if (radius != null){
+            statement = statement
+                    .param("lat", radius.center().latitude())
+                    .param("lon", radius.center().longitude())
+                    .param("radiusMeters", radius.radiusMeters());
+        }
+
+        statement.query(rs -> {
                     UUID placeId = rs.getObject("place_id", UUID.class);
                     List<SearchOffer> offers = offersByPlace.get(placeId);
 
