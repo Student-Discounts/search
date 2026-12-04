@@ -8,6 +8,9 @@ import org.studentdiscounts.search.dto.request.SearchFiltersRequestDto;
 import org.studentdiscounts.search.dto.response.PlaceWithOffersResponseDto;
 import org.studentdiscounts.search.service.SearchService;
 
+import javax.validation.constraints.Max;
+import javax.validation.constraints.Min;
+import javax.validation.constraints.PositiveOrZero;
 import java.util.List;
 
 @RestController
@@ -20,8 +23,8 @@ public class SearchController {
     @GetMapping("/places")
     public ResponseEntity<List<PlaceWithOffersResponseDto>> getPlaces(
             @Valid @ModelAttribute SearchFiltersRequestDto filtersRequestDto,
-            @RequestParam(defaultValue = "20") int limit,
-            @RequestParam(defaultValue = "0") int offset
+            @RequestParam(defaultValue = "20") @Min(value = 1) @Max(value = 100) int limit,
+            @RequestParam(defaultValue = "0") @PositiveOrZero int offset
     ) {
         return ResponseEntity.ok(searchService.getPlacesWithOffers(filtersRequestDto, limit, offset));
     }
