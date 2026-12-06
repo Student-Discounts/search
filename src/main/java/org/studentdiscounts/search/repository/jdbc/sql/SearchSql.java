@@ -161,5 +161,70 @@ public final class SearchSql {
         DELETE FROM search_offers WHERE offer_id = :offerId
         """;
 
+    private static final String MAP_PLACES_CTE = """
+        WITH search_query AS (
+            SELECT CAST(
+                string_agg(CAST(array_to_tsvector(ARRAY[lexeme]) AS text) || ':*', ' & ')
+                AS tsquery
+            ) AS terms
+            FROM unnest(
+                tsvector_to_array(to_tsvector('pg_catalog.russian', :q))
+            ) AS tokens(lexeme)
+        ),
+        map_places AS (
+            SELECT p.place_id,
+                   p.place_name AS name,
+                   ST_Y(p.location::geometry) AS latitude,
+                   ST_X(p.location::geometry) AS longitude
+            FROM search_places p
+            WHERE p.location::geometry &&
+                  ST_MakeEnvelope(:west, :south, :east, :north, 4326)
+              AND (CAST(:q AS text) IS NULL
+                   OR p.search_vector @@ (SELECT terms FROM search_query))
+              AND (CAST(:city AS text) IS NULL OR p.city = :city)
+              AND (CAST(:categoryCode AS text) IS NULL OR p.category_code = :categoryCode)
+              AND EXISTS (
+                  SELECT 1
+                  FROM search_offers o
+                  WHERE o.place_id = p.place_id
+                    AND daterange(o.valid_from, o.valid_until, '[]') @>
+                        CAST(CURRENT_TIMESTAMP AT TIME ZONE p.timezone AS date)
+                    AND (CAST(:discountType AS text) IS NULL
+                         OR o.discount_type = CAST(:discountType AS discount_type))
+              )
+        )
+        """;
+
+    public static final String FIND_MAP_MARKERS = MAP_PLACES_CTE + """
+        , map_mode AS (
+            SELECT CASE
+                WHEN :zoom < 12 THEN true
+                ELSE EXISTS (
+                    SELECT 1 FROM map_places LIMIT 1 OFFSET :markerLimit
+                )
+            END AS grouped
+        ),
+        grid_points AS (
+            SELECT place_id, name, latitude, longitude,
+                   LEAST(7, FLOOR((longitude - :west) / (:east - :west) * 8)::int) AS cell_x,
+                   LEAST(7, FLOOR((latitude - :south) / (:north - :south) * 8)::int) AS cell_y
+            FROM map_places
+            WHERE (SELECT grouped FROM map_mode)
+        )
+        SELECT place_id, name, latitude, longitude, 1::bigint AS count
+        FROM map_places
+        WHERE NOT (SELECT grouped FROM map_mode)
+
+        UNION ALL
+
+        SELECT CASE WHEN COUNT(*) = 1 THEN MIN(place_id::text)::uuid END,
+               CASE WHEN COUNT(*) = 1 THEN MIN(name) END,
+               AVG(latitude),
+               AVG(longitude),
+               COUNT(*)
+        FROM grid_points
+        GROUP BY cell_x, cell_y
+        """;
+
     private SearchSql(){}
 }

@@ -115,6 +115,46 @@ public class JdbcSearchRepositoryImpl implements SearchRepository {
                 .update();
     }
 
+    @Override
+    public MapMarkers findMapMarkers(SearchFilters filters, MapBounds bounds, int zoom, int markerLimit) {
+        return jdbcClient.sql(SearchSql.FIND_MAP_MARKERS)
+                .param("q", filters.q())
+                .param("city", filters.city())
+                .param("categoryCode", filters.categoryCode())
+                .param("discountType", filters.discountType())
+                .param("west", bounds.west())
+                .param("south", bounds.south())
+                .param("east", bounds.east())
+                .param("north", bounds.north())
+                .param("zoom", zoom)
+                .param("markerLimit", markerLimit)
+                .query(rs -> {
+                    List<MapPlace> places = new ArrayList<>();
+                    List<MapCluster> clusters = new ArrayList<>();
+
+                    while (rs.next()) {
+                        long count = rs.getLong("count");
+                        var location = new Location(
+                                rs.getDouble("latitude"),
+                                rs.getDouble("longitude")
+                        );
+
+                        if (count == 1) {
+                            places.add(new MapPlace(
+                                    rs.getObject("place_id", UUID.class),
+                                    rs.getString("name"),
+                                    location
+                            ));
+                        } else {
+                            clusters.add(new MapCluster(location, count));
+                        }
+                    }
+
+                    return new MapMarkers(places, clusters);
+                });
+    }
+
+
     private static SearchPlace mapPlace(ResultSet rs, UUID placeId) throws SQLException {
         return new SearchPlace(
                 placeId,

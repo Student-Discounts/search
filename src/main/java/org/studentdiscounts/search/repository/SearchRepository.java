@@ -16,4 +16,6 @@ public interface SearchRepository {
     void upsertOffer(SearchOffer offer);
 
     void deleteOffer(UUID offerId);
+
+    MapMarkers findMapMarkers(SearchFilters filters, MapBounds bounds, int zoom, int markerLimit);
 }

@@ -7,7 +7,9 @@ import jakarta.validation.constraints.PositiveOrZero;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.studentdiscounts.search.dto.request.MapSearchRequestDto;
 import org.studentdiscounts.search.dto.request.SearchFiltersRequestDto;
+import org.studentdiscounts.search.dto.response.MapMarkersResponseDto;
 import org.studentdiscounts.search.dto.response.PlaceWithOffersResponseDto;
 import org.studentdiscounts.search.service.SearchService;
 
@@ -27,5 +29,10 @@ public class SearchController {
             @RequestParam(defaultValue = "0") @PositiveOrZero int offset
     ) {
         return ResponseEntity.ok(searchService.getPlacesWithOffers(filtersRequestDto, limit, offset));
+    }
+
+    @GetMapping("/places/map")
+    public ResponseEntity<MapMarkersResponseDto> getMapMarkers(@Valid @ModelAttribute MapSearchRequestDto mapSearchRequestDto){
+        return ResponseEntity.ok(searchService.getMapMarkers(mapSearchRequestDto));
     }
 }

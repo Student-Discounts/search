@@ -1,10 +1,13 @@
 package org.studentdiscounts.search.service.impl;
 
-import ch.qos.logback.core.util.StringUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
+import org.studentdiscounts.search.dto.request.MapSearchRequestDto;
 import org.studentdiscounts.search.dto.request.SearchFiltersRequestDto;
+import org.studentdiscounts.search.dto.response.MapMarkersResponseDto;
+import org.studentdiscounts.search.dto.response.MapMarkersResponseDto.MapPlaceResponseDto;
+import org.studentdiscounts.search.dto.response.MapMarkersResponseDto.MapClusterResponseDto;
 import org.studentdiscounts.search.dto.response.OfferResponseDto;
 import org.studentdiscounts.search.dto.response.PlaceWithOffersResponseDto;
 import org.studentdiscounts.search.dto.response.ScheduleGroupDto;
@@ -24,7 +27,7 @@ public class SearchServiceImpl implements SearchService {
     public List<PlaceWithOffersResponseDto> getPlacesWithOffers(SearchFiltersRequestDto filtersRequestDto, int limit, int offset) {
 
         String rawQuery = filtersRequestDto.q();
-        String q = StringUtils.hasText(rawQuery) ? rawQuery.strip() : null;
+        String q = normalizeQuery(rawQuery);
 
         SearchFilters.RadiusFilter radius = filtersRequestDto.radiusMeters() == null
                 ? null
@@ -39,6 +42,47 @@ public class SearchServiceImpl implements SearchService {
                 .map(this::toPlaceResponse)
                 .toList();
     }
+
+    @Override
+    public MapMarkersResponseDto getMapMarkers(MapSearchRequestDto mapSearchRequestDto) {
+
+        SearchFilters filters = new SearchFilters(
+                normalizeQuery(mapSearchRequestDto.q()),
+                mapSearchRequestDto.city(),
+                mapSearchRequestDto.categoryCode(),
+                mapSearchRequestDto.discountType(),
+                null
+        );
+        MapBounds bounds = new MapBounds(
+                mapSearchRequestDto.west(), mapSearchRequestDto.south(), mapSearchRequestDto.east(), mapSearchRequestDto.north()
+        );
+
+        int markerLimit = mapSearchRequestDto.markerLimit();
+
+        MapMarkers markers = searchRepository.findMapMarkers(
+                filters, bounds, mapSearchRequestDto.zoom(), markerLimit
+        );
+
+        List<MapPlaceResponseDto> places = markers.places().stream()
+                .map(place -> new MapPlaceResponseDto(
+                        place.placeId(),
+                        place.name(),
+                        place.location().latitude(),
+                        place.location().longitude()
+                ))
+                .toList();
+
+        List<MapClusterResponseDto> clusters = markers.clusters().stream()
+                .map(cluster -> new MapClusterResponseDto(
+                        cluster.location().latitude(),
+                        cluster.location().longitude(),
+                        cluster.count()
+                ))
+                .toList();
+
+        return new MapMarkersResponseDto(places, clusters);
+    }
+
 
     private PlaceWithOffersResponseDto toPlaceResponse(SearchPlaceWithOffers placeWithOffers) {
         SearchPlace place = placeWithOffers.place();
@@ -82,5 +126,9 @@ public class SearchServiceImpl implements SearchService {
                 .toList();
 
         return new ScheduleGroupDto(group.daysOfWeek(), intervals);
+    }
+
+    private static String normalizeQuery(String query) {
+        return StringUtils.hasText(query) ? query.strip() : null;
     }
 }
