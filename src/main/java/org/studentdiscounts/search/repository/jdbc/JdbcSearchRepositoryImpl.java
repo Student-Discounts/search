@@ -19,6 +19,13 @@ import java.util.*;
 @RequiredArgsConstructor
 public class JdbcSearchRepositoryImpl implements SearchRepository {
 
+    private static final double WEB_MERCATOR_RADIUS_METERS = 6_378_137.0;
+
+    private static final double WEB_MERCATOR_WORLD_WIDTH_METERS = 2 * Math.PI * WEB_MERCATOR_RADIUS_METERS;
+
+    private static final int MAP_WORLD_SIZE_AT_ZOOM_ZERO = 512;
+    private static final int CLUSTER_DISTANCE_PIXELS = 60;
+
     private static final TypeReference<List<ScheduleGroup>> SCHEDULE_TYPE = new TypeReference<>() {};
 
     private final JdbcClient jdbcClient;
@@ -117,6 +124,11 @@ public class JdbcSearchRepositoryImpl implements SearchRepository {
 
     @Override
     public MapMarkers findMapMarkers(SearchFilters filters, MapBounds bounds, int zoom, int markerLimit) {
+
+        double worldSizePixels = Math.scalb((double) MAP_WORLD_SIZE_AT_ZOOM_ZERO, zoom);
+        double metersPerPixel = WEB_MERCATOR_WORLD_WIDTH_METERS / worldSizePixels;
+        double clusterDistance = CLUSTER_DISTANCE_PIXELS * metersPerPixel;
+
         return jdbcClient.sql(SearchSql.FIND_MAP_MARKERS)
                 .param("q", filters.q())
                 .param("city", filters.city())
@@ -128,6 +140,7 @@ public class JdbcSearchRepositoryImpl implements SearchRepository {
                 .param("north", bounds.north())
                 .param("zoom", zoom)
                 .param("markerLimit", markerLimit)
+                .param("clusterDistance", clusterDistance)
                 .query(rs -> {
                     List<MapPlace> places = new ArrayList<>();
                     List<MapCluster> clusters = new ArrayList<>();

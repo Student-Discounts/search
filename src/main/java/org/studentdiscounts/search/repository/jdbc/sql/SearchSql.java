@@ -173,9 +173,10 @@ public final class SearchSql {
         ),
         map_places AS (
             SELECT p.place_id,
-                   p.place_name AS name,
-                   ST_Y(p.location::geometry) AS latitude,
-                   ST_X(p.location::geometry) AS longitude
+               p.place_name AS name,
+               ST_Y(p.location::geometry) AS latitude,
+               ST_X(p.location::geometry) AS longitude,
+               ST_Transform(p.location::geometry, 3857) AS projected_location
             FROM search_places p
             WHERE p.location::geometry &&
                   ST_MakeEnvelope(:west, :south, :east, :north, 4326)
@@ -204,26 +205,38 @@ public final class SearchSql {
                 )
             END AS grouped
         ),
-        grid_points AS (
-            SELECT place_id, name, latitude, longitude,
-                   LEAST(7, FLOOR((longitude - :west) / (:east - :west) * 8)::int) AS cell_x,
-                   LEAST(7, FLOOR((latitude - :south) / (:north - :south) * 8)::int) AS cell_y
+        clustered_places AS (
+            SELECT place_id,
+                   name,
+                   latitude,
+                   longitude,
+                   ST_ClusterDBSCAN(
+                       projected_location,
+                       eps => :clusterDistance,
+                       minpoints => 1
+                   ) OVER (ORDER BY place_id) AS cluster_id
             FROM map_places
             WHERE (SELECT grouped FROM map_mode)
         )
-        SELECT place_id, name, latitude, longitude, 1::bigint AS count
+        SELECT place_id,
+               name,
+               latitude,
+               longitude,
+               1::bigint AS count
         FROM map_places
         WHERE NOT (SELECT grouped FROM map_mode)
-
+    
         UNION ALL
-
-        SELECT CASE WHEN COUNT(*) = 1 THEN MIN(place_id::text)::uuid END,
-               CASE WHEN COUNT(*) = 1 THEN MIN(name) END,
-               AVG(latitude),
-               AVG(longitude),
-               COUNT(*)
-        FROM grid_points
-        GROUP BY cell_x, cell_y
+    
+        SELECT CASE WHEN COUNT(*) = 1
+                    THEN MIN(place_id::text)::uuid END AS place_id,
+               CASE WHEN COUNT(*) = 1
+                    THEN MIN(name) END AS name,
+               AVG(latitude) AS latitude,
+               AVG(longitude) AS longitude,
+               COUNT(*) AS count
+        FROM clustered_places
+        GROUP BY cluster_id
         """;
 
     private SearchSql(){}
