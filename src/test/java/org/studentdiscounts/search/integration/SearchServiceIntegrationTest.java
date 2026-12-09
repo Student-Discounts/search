@@ -34,14 +34,14 @@ import static org.assertj.core.api.Assertions.assertThat;
         INSERT INTO search_places (place_id, place_name, city, address_line, location,
                                    category_code, category_name, timezone)
         SELECT id::uuid, name, city, 'Тестовый адрес',
-               ST_SetSRID(ST_MakePoint(49.12, 55.79), 4326)::geography,
+               ST_SetSRID(ST_MakePoint(longitude, latitude), 4326)::geography,
                category, category_name, 'Europe/Moscow'
         FROM (VALUES
-            ('00000000-0000-0000-0000-000000000001', 'Кофейня «Маяк»', 'Казань', 'coffee', 'Кофейни'),
-            ('00000000-0000-0000-0000-000000000002', 'Кофейня «Маяк»', 'Самара', 'coffee', 'Кофейни'),
-            ('00000000-0000-0000-0000-000000000003', 'Пекарня «Маяк»', 'Казань', 'bakery', 'Пекарни'),
-            ('00000000-0000-0000-0000-000000000004', 'Кофейня «Орбита»', 'Казань', 'coffee', 'Кофейни')
-        ) AS places(id, name, city, category, category_name);
+            ('00000000-0000-0000-0000-000000000001', 'Кофейня «Маяк»', 'Казань', 'coffee', 'Кофейни', 49.12, 55.79),
+            ('00000000-0000-0000-0000-000000000002', 'Кофейня «Маяк»', 'Самара', 'coffee', 'Кофейни', 50.10, 53.195),
+            ('00000000-0000-0000-0000-000000000003', 'Пекарня «Маяк»', 'Казань', 'bakery', 'Пекарни', 49.13, 55.80),
+            ('00000000-0000-0000-0000-000000000004', 'Кофейня «Орбита»', 'Казань', 'coffee', 'Кофейни', 49.14, 55.81)
+        ) AS places(id, name, city, category, category_name, longitude, latitude);
         """,
         """
         INSERT INTO search_offers (offer_id, place_id, discount_type, discount_value,
@@ -90,7 +90,7 @@ class SearchServiceIntegrationTest {
 
     @Test
     void filtersPlacesByTextCityAndCategoryAndOffersByDiscountType() {
-        var filters = new SearchFiltersRequestDto("мая", "Казань", "coffee", "PERCENT");
+        var filters = new SearchFiltersRequestDto("мая", "Казань", "coffee", "PERCENT", null, null, null);
 
         assertThat(searchService.getPlacesWithOffers(filters, 10, 0))
                 .singleElement()
@@ -108,14 +108,14 @@ class SearchServiceIntegrationTest {
 
     @Test
     void returnsEmptyResultsForUnrelatedQuery() {
-        var filters = new SearchFiltersRequestDto("театр", "Казань", "coffee", "PERCENT");
+        var filters = new SearchFiltersRequestDto("театр", "Казань", "coffee", "PERCENT", null, null, null);
 
         assertThat(searchService.getPlacesWithOffers(filters, 10, 0)).isEmpty();
     }
 
     @Test
     void paginatesPlacesAndReturnsOnlyCurrentlyValidOffersInVerificationOrder() {
-        var filters = new SearchFiltersRequestDto(null, null, null, null);
+        var filters = new SearchFiltersRequestDto(null, null, null, null, null, null, null);
 
         assertThat(searchService.getPlacesWithOffers(filters, 1, 0))
                 .singleElement()
@@ -128,5 +128,19 @@ class SearchServiceIntegrationTest {
                 .extracting(PlaceWithOffersResponseDto::placeId)
                 .containsExactly(SAMARA_COFFEE_SHOP, KAZAN_BAKERY);
         assertThat(searchService.getPlacesWithOffers(filters, 1, 3)).isEmpty();
+    }
+
+    @Test
+    void filtersPlacesByRadiusBeforePagination() {
+        var withoutRadius = new SearchFiltersRequestDto("мая", null, "coffee", "PERCENT", null, null, null);
+        var nearSamara = new SearchFiltersRequestDto("мая", null, "coffee", "PERCENT", 53.20, 50.10, 2_000);
+
+        assertThat(searchService.getPlacesWithOffers(withoutRadius, 1, 0))
+                .extracting(PlaceWithOffersResponseDto::placeId)
+                .containsExactly(KAZAN_COFFEE_SHOP);
+        assertThat(searchService.getPlacesWithOffers(nearSamara, 1, 0))
+                .extracting(PlaceWithOffersResponseDto::placeId)
+                .containsExactly(SAMARA_COFFEE_SHOP);
+        assertThat(searchService.getPlacesWithOffers(nearSamara, 1, 1)).isEmpty();
     }
 }

@@ -19,24 +19,43 @@ import java.util.*;
 @RequiredArgsConstructor
 public class JdbcSearchRepositoryImpl implements SearchRepository {
 
+    private static final double WEB_MERCATOR_RADIUS_METERS = 6_378_137.0;
+
+    private static final double WEB_MERCATOR_WORLD_WIDTH_METERS = 2 * Math.PI * WEB_MERCATOR_RADIUS_METERS;
+
+    private static final int MAP_WORLD_SIZE_AT_ZOOM_ZERO = 512;
+    private static final int CLUSTER_DISTANCE_PIXELS = 60;
+
     private static final TypeReference<List<ScheduleGroup>> SCHEDULE_TYPE = new TypeReference<>() {};
 
     private final JdbcClient jdbcClient;
     private final JsonMapper jsonMapper;
 
     @Override
-    public List<SearchPlaceWithOffers> findPlacesWithOffers(String q, String city, String categoryCode, String discountType, int limit, long offset) {
+    public List<SearchPlaceWithOffers> findPlacesWithOffers(SearchFilters filters, int limit, long offset) {
         List<SearchPlaceWithOffers> places = new ArrayList<>();
         Map<UUID, List<SearchOffer>> offersByPlace = new HashMap<>();
 
-        jdbcClient.sql(SearchSql.FIND_PLACES_WITH_OFFERS)
-                .param("q", q)
-                .param("city", city)
-                .param("categoryCode", categoryCode)
-                .param("discountType", discountType)
+        var radius = filters.radius();
+
+        String sql = radius == null ? SearchSql.FIND_PLACES_WITH_OFFERS : SearchSql.FIND_PLACES_WITH_OFFERS_BY_RADIUS;
+
+        var statement = jdbcClient.sql(sql)
+                .param("q", filters.q())
+                .param("city", filters.city())
+                .param("categoryCode", filters.categoryCode())
+                .param("discountType", filters.discountType())
                 .param("limit", limit)
-                .param("offset", offset)
-                .query(rs -> {
+                .param("offset", offset);
+
+        if (radius != null){
+            statement = statement
+                    .param("lat", radius.center().latitude())
+                    .param("lon", radius.center().longitude())
+                    .param("radiusMeters", radius.radiusMeters());
+        }
+
+        statement.query(rs -> {
                     UUID placeId = rs.getObject("place_id", UUID.class);
                     List<SearchOffer> offers = offersByPlace.get(placeId);
 
@@ -102,6 +121,52 @@ public class JdbcSearchRepositoryImpl implements SearchRepository {
                 .param("offerId", offerId)
                 .update();
     }
+
+    @Override
+    public MapMarkers findMapMarkers(SearchFilters filters, MapBounds bounds, int zoom, int markerLimit) {
+
+        double worldSizePixels = Math.scalb((double) MAP_WORLD_SIZE_AT_ZOOM_ZERO, zoom);
+        double metersPerPixel = WEB_MERCATOR_WORLD_WIDTH_METERS / worldSizePixels;
+        double clusterDistance = CLUSTER_DISTANCE_PIXELS * metersPerPixel;
+
+        return jdbcClient.sql(SearchSql.FIND_MAP_MARKERS)
+                .param("q", filters.q())
+                .param("city", filters.city())
+                .param("categoryCode", filters.categoryCode())
+                .param("discountType", filters.discountType())
+                .param("west", bounds.west())
+                .param("south", bounds.south())
+                .param("east", bounds.east())
+                .param("north", bounds.north())
+                .param("zoom", zoom)
+                .param("markerLimit", markerLimit)
+                .param("clusterDistance", clusterDistance)
+                .query(rs -> {
+                    List<MapPlace> places = new ArrayList<>();
+                    List<MapCluster> clusters = new ArrayList<>();
+
+                    while (rs.next()) {
+                        long count = rs.getLong("count");
+                        var location = new Location(
+                                rs.getDouble("latitude"),
+                                rs.getDouble("longitude")
+                        );
+
+                        if (count == 1) {
+                            places.add(new MapPlace(
+                                    rs.getObject("place_id", UUID.class),
+                                    rs.getString("name"),
+                                    location
+                            ));
+                        } else {
+                            clusters.add(new MapCluster(location, count));
+                        }
+                    }
+
+                    return new MapMarkers(places, clusters);
+                });
+    }
+
 
     private static SearchPlace mapPlace(ResultSet rs, UUID placeId) throws SQLException {
         return new SearchPlace(

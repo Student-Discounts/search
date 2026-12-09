@@ -16,6 +16,7 @@ import org.studentdiscounts.search.dto.response.ScheduleGroupDto;
 import org.studentdiscounts.search.model.DiscountType;
 import org.studentdiscounts.search.model.Location;
 import org.studentdiscounts.search.model.ScheduleGroup;
+import org.studentdiscounts.search.model.SearchFilters;
 import org.studentdiscounts.search.model.SearchOffer;
 import org.studentdiscounts.search.model.SearchPlace;
 import org.studentdiscounts.search.model.SearchPlaceWithOffers;
@@ -61,11 +62,17 @@ class SearchServiceImplTest {
                 offerId, placeId, DiscountType.PERCENT, discount, verifiedAt,
                 validFrom, validUntil, List.of(schedule)
         );
-        var filters = new SearchFiltersRequestDto("  маяк  ", "Казань", "coffee", "PERCENT");
-        when(searchRepository.findPlacesWithOffers("маяк", "Казань", "coffee", "PERCENT", 10, 20L))
+        var request = new SearchFiltersRequestDto(
+                "  маяк  ", "Казань", "coffee", "PERCENT", 55.80, 49.13, 2_000
+        );
+        var filters = new SearchFilters(
+                "маяк", "Казань", "coffee", "PERCENT",
+                new SearchFilters.RadiusFilter(new Location(55.80, 49.13), 2_000)
+        );
+        when(searchRepository.findPlacesWithOffers(filters, 10, 20L))
                 .thenReturn(List.of(new SearchPlaceWithOffers(place, List.of(offer))));
 
-        var result = searchService.getPlacesWithOffers(filters, 10, 20);
+        var result = searchService.getPlacesWithOffers(request, 10, 20);
 
         var expectedSchedule = new ScheduleGroupDto(
                 List.of(1, 3, 5),
@@ -85,12 +92,13 @@ class SearchServiceImplTest {
     @NullAndEmptySource
     @ValueSource(strings = {"  ", "\t\n"})
     void treatsMissingOrBlankQueryAsAbsentAndReturnsEmptyResults(String query) {
-        var filters = new SearchFiltersRequestDto(query, "Казань", null, null);
-        when(searchRepository.findPlacesWithOffers(null, "Казань", null, null, 10, 0L))
+        var request = new SearchFiltersRequestDto(query, "Казань", null, null, null, null, null);
+        var filters = new SearchFilters(null, "Казань", null, null, null);
+        when(searchRepository.findPlacesWithOffers(filters, 10, 0L))
                 .thenReturn(List.of());
 
-        assertThat(searchService.getPlacesWithOffers(filters, 10, 0)).isEmpty();
+        assertThat(searchService.getPlacesWithOffers(request, 10, 0)).isEmpty();
 
-        verify(searchRepository).findPlacesWithOffers(null, "Казань", null, null, 10, 0L);
+        verify(searchRepository).findPlacesWithOffers(filters, 10, 0L);
     }
 }

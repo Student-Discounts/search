@@ -1,16 +1,18 @@
 package org.studentdiscounts.search.controller;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.PositiveOrZero;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.studentdiscounts.search.dto.request.MapSearchRequestDto;
 import org.studentdiscounts.search.dto.request.SearchFiltersRequestDto;
+import org.studentdiscounts.search.dto.response.MapMarkersResponseDto;
 import org.studentdiscounts.search.dto.response.PlaceWithOffersResponseDto;
 import org.studentdiscounts.search.service.SearchService;
 
-import javax.validation.constraints.Max;
-import javax.validation.constraints.Min;
-import javax.validation.constraints.PositiveOrZero;
 import java.util.List;
 
 @RestController
@@ -27,5 +29,10 @@ public class SearchController {
             @RequestParam(defaultValue = "0") @PositiveOrZero int offset
     ) {
         return ResponseEntity.ok(searchService.getPlacesWithOffers(filtersRequestDto, limit, offset));
+    }
+
+    @GetMapping("/places/map")
+    public ResponseEntity<MapMarkersResponseDto> getMapMarkers(@Valid @ModelAttribute MapSearchRequestDto mapSearchRequestDto){
+        return ResponseEntity.ok(searchService.getMapMarkers(mapSearchRequestDto));
     }
 }
