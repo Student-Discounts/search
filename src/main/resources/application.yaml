@@ -22,6 +22,18 @@ spring:
       auto-startup: ${SEARCH_KAFKA_ENABLED:true}
       ack-mode: record
 
+management:
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+      slo:
+        http.server.requests: 5ms,10ms,25ms,50ms,100ms,200ms,300ms,500ms,800ms,1s,2s,5s,10s,30s
+
+logging:
+  pattern:
+    level: '%5p [trace_id=%X{trace_id:-} span_id=%X{span_id:-}]'
+
 search:
   kafka:
     catalog-topic: ${SEARCH_KAFKA_CATALOG_TOPIC:catalog.search.events}
