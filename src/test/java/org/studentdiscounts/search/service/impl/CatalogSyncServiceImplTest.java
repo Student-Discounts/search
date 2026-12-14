@@ -1,13 +1,14 @@
 package org.studentdiscounts.search.service.impl;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockMakers;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.studentdiscounts.search.kafka.event.CatalogChangedEvent;
 import org.studentdiscounts.search.kafka.event.payload.CatalogChangedPayload;
 import org.studentdiscounts.search.kafka.event.payload.OfferSnapshot;
@@ -20,6 +21,7 @@ import org.studentdiscounts.search.model.SearchOffer;
 import org.studentdiscounts.search.model.SearchPlace;
 import org.studentdiscounts.search.model.SearchSyncState;
 import org.studentdiscounts.search.repository.SearchRepository;
+import org.studentdiscounts.search.service.event.SearchIndexUpdated;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -31,6 +33,7 @@ import java.util.UUID;
 
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.studentdiscounts.search.model.SearchSyncState.EntityType.OFFER;
@@ -55,8 +58,15 @@ class CatalogSyncServiceImplTest {
     @Mock(mockMaker = MockMakers.PROXY)
     private SearchRepository searchRepository;
 
-    @InjectMocks
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
     private CatalogSyncServiceImpl catalogSyncService;
+
+    @BeforeEach
+    void setUp() {
+        catalogSyncService = new CatalogSyncServiceImpl(searchRepository, eventPublisher);
+    }
 
     @Test
     void appliesPlaceBeforeItsActiveOffer() {
@@ -67,7 +77,7 @@ class CatalogSyncServiceImplTest {
 
         catalogSyncService.apply(event(Optional.of(placeSnapshot(0)), offerSnapshot(OfferStatus.ACTIVE, 2)));
 
-        var writes = inOrder(searchRepository);
+        var writes = inOrder(searchRepository, eventPublisher);
         writes.verify(searchRepository).tryAdvanceRevision(placeRevision);
         writes.verify(searchRepository).upsertPlace(new SearchPlace(
                 PLACE_ID, "Кофейня «Маяк»", "Казань", "ул. Баумана, 1",
@@ -75,7 +85,8 @@ class CatalogSyncServiceImplTest {
         ));
         writes.verify(searchRepository).tryAdvanceRevision(offerRevision);
         writes.verify(searchRepository).upsertOffer(expectedOffer());
-        verifyNoMoreInteractions(searchRepository);
+        writes.verify(eventPublisher).publishEvent(new SearchIndexUpdated());
+        verifyNoMoreInteractions(searchRepository, eventPublisher);
     }
 
     @Test
@@ -90,7 +101,8 @@ class CatalogSyncServiceImplTest {
         verify(searchRepository).tryAdvanceRevision(placeRevision);
         verify(searchRepository).tryAdvanceRevision(offerRevision);
         verify(searchRepository).upsertOffer(expectedOffer());
-        verifyNoMoreInteractions(searchRepository);
+        verify(eventPublisher).publishEvent(new SearchIndexUpdated());
+        verifyNoMoreInteractions(searchRepository, eventPublisher);
     }
 
     @ParameterizedTest
@@ -104,7 +116,8 @@ class CatalogSyncServiceImplTest {
         var writes = inOrder(searchRepository);
         writes.verify(searchRepository).tryAdvanceRevision(revision);
         writes.verify(searchRepository).deleteOffer(OFFER_ID);
-        verifyNoMoreInteractions(searchRepository);
+        verify(eventPublisher).publishEvent(new SearchIndexUpdated());
+        verifyNoMoreInteractions(searchRepository, eventPublisher);
     }
 
     @ParameterizedTest
@@ -117,6 +130,7 @@ class CatalogSyncServiceImplTest {
 
         verify(searchRepository).tryAdvanceRevision(revision);
         verifyNoMoreInteractions(searchRepository);
+        verifyNoInteractions(eventPublisher);
     }
 
     private static CatalogChangedEvent event(Optional<PlaceSnapshot> place, OfferSnapshot... offers) {

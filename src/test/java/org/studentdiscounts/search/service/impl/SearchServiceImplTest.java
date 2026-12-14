@@ -1,14 +1,15 @@
 package org.studentdiscounts.search.service.impl;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockMakers;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.studentdiscounts.search.cache.RedisSearchCache;
 import org.studentdiscounts.search.dto.request.SearchFiltersRequestDto;
 import org.studentdiscounts.search.dto.response.OfferResponseDto;
 import org.studentdiscounts.search.dto.response.PlaceWithOffersResponseDto;
@@ -27,8 +28,11 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -38,8 +42,19 @@ class SearchServiceImplTest {
     @Mock(mockMaker = MockMakers.PROXY)
     private SearchRepository searchRepository;
 
-    @InjectMocks
+    @Mock
+    private RedisSearchCache searchCache;
+
     private SearchServiceImpl searchService;
+
+    @BeforeEach
+    void setUp() {
+        searchService = new SearchServiceImpl(searchRepository, searchCache);
+        when(searchCache.getPlaces(any(), anyInt(), anyInt(), any())).thenAnswer(invocation -> {
+            Supplier<List<PlaceWithOffersResponseDto>> load = invocation.getArgument(3);
+            return load.get();
+        });
+    }
 
     @Test
     void passesNormalizedQueryAndFiltersAndMapsPlacesWithOffers() {
