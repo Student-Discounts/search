@@ -3,6 +3,7 @@ package org.studentdiscounts.search.service.impl;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
+import org.studentdiscounts.search.cache.RedisSearchCache;
 import org.studentdiscounts.search.dto.request.MapSearchRequestDto;
 import org.studentdiscounts.search.dto.request.SearchFiltersRequestDto;
 import org.studentdiscounts.search.dto.response.MapMarkersResponseDto;
@@ -22,6 +23,7 @@ import java.util.List;
 public class SearchServiceImpl implements SearchService {
 
     private final SearchRepository searchRepository;
+    private final RedisSearchCache searchCache;
 
     @Override
     public List<PlaceWithOffersResponseDto> getPlacesWithOffers(SearchFiltersRequestDto filtersRequestDto, int limit, int offset) {
@@ -38,9 +40,10 @@ public class SearchServiceImpl implements SearchService {
 
         SearchFilters filters = new SearchFilters(q, filtersRequestDto.city(), filtersRequestDto.categoryCode(), filtersRequestDto.discountType(), radius);
 
-        return searchRepository.findPlacesWithOffers(filters, limit, offset).stream()
-                .map(this::toPlaceResponse)
-                .toList();
+        return searchCache.getPlaces(filters, limit, offset, () ->
+                searchRepository.findPlacesWithOffers(filters, limit, offset).stream()
+                        .map(this::toPlaceResponse)
+                        .toList());
     }
 
     @Override
@@ -58,29 +61,10 @@ public class SearchServiceImpl implements SearchService {
         );
 
         int markerLimit = mapSearchRequestDto.markerLimit();
+        Integer zoom = mapSearchRequestDto.zoom();
 
-        MapMarkers markers = searchRepository.findMapMarkers(
-                filters, bounds, mapSearchRequestDto.zoom(), markerLimit
-        );
-
-        List<MapPlaceResponseDto> places = markers.places().stream()
-                .map(place -> new MapPlaceResponseDto(
-                        place.placeId(),
-                        place.name(),
-                        place.location().latitude(),
-                        place.location().longitude()
-                ))
-                .toList();
-
-        List<MapClusterResponseDto> clusters = markers.clusters().stream()
-                .map(cluster -> new MapClusterResponseDto(
-                        cluster.location().latitude(),
-                        cluster.location().longitude(),
-                        cluster.count()
-                ))
-                .toList();
-
-        return new MapMarkersResponseDto(places, clusters);
+       return searchCache.getMapMarkers(filters, bounds, zoom, markerLimit, () ->
+               loadMapMarkers(filters, bounds, zoom, markerLimit));
     }
 
 
@@ -130,5 +114,30 @@ public class SearchServiceImpl implements SearchService {
 
     private static String normalizeQuery(String query) {
         return StringUtils.hasText(query) ? query.strip() : null;
+    }
+
+    private MapMarkersResponseDto loadMapMarkers(SearchFilters filters, MapBounds bounds, int zoom, int markerLimit) {
+        MapMarkers markers = searchRepository.findMapMarkers(
+                filters, bounds, zoom, markerLimit
+        );
+
+        List<MapPlaceResponseDto> places = markers.places().stream()
+                .map(place -> new MapPlaceResponseDto(
+                        place.placeId(),
+                        place.name(),
+                        place.location().latitude(),
+                        place.location().longitude()
+                ))
+                .toList();
+
+        List<MapClusterResponseDto> clusters = markers.clusters().stream()
+                .map(cluster -> new MapClusterResponseDto(
+                        cluster.location().latitude(),
+                        cluster.location().longitude(),
+                        cluster.count()
+                ))
+                .toList();
+
+        return new MapMarkersResponseDto(places, clusters);
     }
 }

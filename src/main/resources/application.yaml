@@ -7,6 +7,12 @@ spring:
     url: "jdbc:postgresql://127.0.0.1:${SEARCH_DB_PORT}/${SEARCH_DB_NAME}"
     username: "${SEARCH_DB_USER}"
     password: "${SEARCH_DB_PASSWORD}"
+  data:
+    redis:
+      host: ${SEARCH_REDIS_HOST:127.0.0.1}
+      port: ${SEARCH_REDIS_PORT:6379}
+      connect-timeout: 150ms
+      timeout: 150ms
   kafka:
     bootstrap-servers: ${SEARCH_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     consumer:
@@ -23,17 +29,23 @@ spring:
       ack-mode: record
 
 management:
+  health:
+    redis:
+      enabled: false
   metrics:
     distribution:
       percentiles-histogram:
         http.server.requests: true
       slo:
-        http.server.requests: 5ms,10ms,25ms,50ms,100ms,200ms,300ms,500ms,800ms,1s,2s,5s,10s,30s
+        "[http.server.requests]": 5ms,10ms,25ms,50ms,100ms,200ms,300ms,500ms,800ms,1s,2s,5s,10s,30s
 
 logging:
   pattern:
     level: '%5p [trace_id=%X{trace_id:-} span_id=%X{span_id:-}]'
 
 search:
+  cache:
+    enabled: ${SEARCH_CACHE_ENABLED:false}
+    ttl: ${SEARCH_CACHE_TTL:3m}
   kafka:
     catalog-topic: ${SEARCH_KAFKA_CATALOG_TOPIC:catalog.search.events}

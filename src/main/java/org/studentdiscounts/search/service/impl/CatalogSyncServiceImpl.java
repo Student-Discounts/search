@@ -1,6 +1,7 @@
 package org.studentdiscounts.search.service.impl;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.studentdiscounts.search.kafka.event.CatalogChangedEvent;
@@ -11,6 +12,7 @@ import org.studentdiscounts.search.model.SearchPlace;
 import org.studentdiscounts.search.model.SearchSyncState;
 import org.studentdiscounts.search.repository.SearchRepository;
 import org.studentdiscounts.search.service.CatalogSyncService;
+import org.studentdiscounts.search.service.event.SearchIndexUpdated;
 
 import java.util.UUID;
 
@@ -19,20 +21,29 @@ import java.util.UUID;
 public class CatalogSyncServiceImpl implements CatalogSyncService {
 
     private final SearchRepository searchRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional
     public void apply(CatalogChangedEvent catalogChangedEvent) {
 
         UUID placeId = catalogChangedEvent.placeId();
-        catalogChangedEvent.data().place().ifPresent(snapshot -> applyPlace(placeId, snapshot));
+        boolean changed = catalogChangedEvent.data().place()
+                .map(snapshot -> applyPlace(placeId, snapshot))
+                .orElse(false);
 
         for (OfferSnapshot offer : catalogChangedEvent.data().offers()){
-            applyOffer(placeId, offer);
+            if(applyOffer(placeId, offer)){
+                changed = true;
+            }
+        }
+
+        if(changed){
+            eventPublisher.publishEvent(new SearchIndexUpdated());
         }
     }
 
-    private void applyPlace(UUID placeId, PlaceSnapshot snapshot){
+    private boolean applyPlace(UUID placeId, PlaceSnapshot snapshot){
         var syncState = new SearchSyncState(
                 SearchSyncState.EntityType.PLACE,
                 placeId,
@@ -40,7 +51,7 @@ public class CatalogSyncServiceImpl implements CatalogSyncService {
                 false
         );
 
-        if(!searchRepository.tryAdvanceRevision(syncState)) return;
+        if(!searchRepository.tryAdvanceRevision(syncState)) return false;
 
         searchRepository.upsertPlace(new SearchPlace(
                 placeId,
@@ -52,9 +63,10 @@ public class CatalogSyncServiceImpl implements CatalogSyncService {
                 snapshot.categoryName(),
                 snapshot.timezone()
         ));
+        return true;
     }
 
-    private void applyOffer(UUID placeId, OfferSnapshot snapshot){
+    private boolean applyOffer(UUID placeId, OfferSnapshot snapshot){
         boolean deleted = snapshot.status() != OfferSnapshot.OfferStatus.ACTIVE;
 
         var syncState = new SearchSyncState(
@@ -64,11 +76,11 @@ public class CatalogSyncServiceImpl implements CatalogSyncService {
                 deleted
         );
 
-        if(!searchRepository.tryAdvanceRevision(syncState)) return;
+        if(!searchRepository.tryAdvanceRevision(syncState)) return false;
 
         if(deleted) {
             searchRepository.deleteOffer(snapshot.offerId());
-            return;
+            return true;
         }
 
         searchRepository.upsertOffer(new SearchOffer(
@@ -82,5 +94,6 @@ public class CatalogSyncServiceImpl implements CatalogSyncService {
                 snapshot.schedule()
 
         ));
+        return true;
     }
 }
